@@ -1,0 +1,61 @@
+appId: com.algammal.algprint
+productName: ALG PRINT
+copyright: "Copyright © 2026 Eng. Wael El-Gamal — 01222355769"
+
+directories:
+  output: release
+  buildResources: build
+
+files:
+  - dist/**/*
+  - electron/main.cjs
+  - electron/preload.cjs
+  - package.json
+
+extraResources:
+  - from: electron/bin
+    to: bin
+    filter:
+      - "**/*"
+  - from: build/icon.ico
+    to: icon.ico
+
+asar: true
+compression: maximum
+
+win:
+  icon: build/icon.ico
+  publisherName: "Eng. Wael El-Gamal"
+  requestedExecutionLevel: asInvoker
+  verifyUpdateCodeSignature: false
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  allowElevation: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: "ALG PRINT"
+  menuCategory: "ALG PRINT"
+  runAfterFinish: true
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  installerHeaderIcon: build/icon.ico
+  installerLanguages:
+    - ar_EG
+    - en_US
+  language: "1025"
+  displayLanguageSelector: true
+  deleteAppDataOnUninstall: false
+  artifactName: "ALG-PRINT-Setup-${version}-${arch}.exe"
+
+portable:
+  artifactName: "ALG-PRINT-Portable-${version}-${arch}.exe"

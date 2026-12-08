@@ -1,0 +1,258 @@
+name: Build ALG PRINT Windows EXE
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "رقم الإصدار (مثال: 3.0.0)"
+        required: false
+        default: "3.0.0"
+      create_release:
+        description: "إنشاء GitHub Release تلقائي بالملفات التنفيذية؟"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Package Windows Setup & Portable EXE (x64)
+    runs-on: windows-latest
+
+    steps:
+      - name: 1. Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: 2. Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: 3. Determine Build Version
+        id: meta
+        shell: pwsh
+        run: |
+          if ("${{ github.event_name }}" -eq "workflow_dispatch" -and "${{ github.event.inputs.version }}") {
+            $ver = "${{ github.event.inputs.version }}".TrimStart("v")
+          } elseif ("${{ github.ref }}" -like "refs/tags/v*") {
+            $ver = "${{ github.ref_name }}".TrimStart("v")
+          } else {
+            $ver = "3.0.${{ github.run_number }}"
+          }
+          Write-Host "Building ALG PRINT version: $ver"
+          echo "version=$ver" >> $env:GITHUB_OUTPUT
+
+      - name: 4. Install Project Dependencies
+        shell: pwsh
+        run: |
+          if (Test-Path "package-lock.json") {
+            npm ci --no-audit --no-fund
+          } else {
+            npm install --no-audit --no-fund
+          }
+
+      - name: 5. Build React + Vite Offline Bundle (dist/)
+        shell: pwsh
+        run: |
+          if (Test-Path "vite.capacitor.config.ts") {
+            npx vite build --config vite.capacitor.config.ts
+          } else {
+            npm run build
+          }
+          if (-not (Test-Path "dist/index.html")) {
+            throw "dist/index.html was not generated!"
+          }
+
+      - name: 6. Generate Multi-Resolution Windows Icon (build/icon.ico)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "build" | Out-Null
+          $srcLogo = "public/images/alg-logo.png"
+          if (-not (Test-Path $srcLogo)) {
+            $srcLogo = "src/assets/alg-logo.png"
+          }
+          Add-Type -AssemblyName System.Drawing
+
+          $srcImg = [System.Drawing.Image]::FromFile((Resolve-Path $srcLogo).Path)
+          $sizes = @(16, 24, 32, 48, 64, 128, 256)
+          $pngChunks = New-Object System.Collections.Generic.List[byte[]]
+
+          # Slight center crop (6%) so rounded black outer edge of AI square icon is cleanly clipped
+          $cropMarginX = [int]($srcImg.Width * 0.06)
+          $cropMarginY = [int]($srcImg.Height * 0.06)
+          $cropRect = New-Object System.Drawing.Rectangle(
+            $cropMarginX,
+            $cropMarginY,
+            ($srcImg.Width - 2 * $cropMarginX),
+            ($srcImg.Height - 2 * $cropMarginY)
+          )
+
+          foreach ($sz in $sizes) {
+            $bmp = New-Object System.Drawing.Bitmap($sz, $sz)
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+            $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
+            $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+            $g.Clear([System.Drawing.Color]::Transparent)
+
+            # Rounded Windows 11 app-icon clip mask
+            $rad = [float]([Math]::Max(2, $sz * 0.19))
+            $path = New-Object System.Drawing.Drawing2D.GraphicsPath
+            $diam = $rad * 2
+            $path.AddArc(0, 0, $diam, $diam, 180, 90)
+            $path.AddArc($sz - $diam, 0, $diam, $diam, 270, 90)
+            $path.AddArc($sz - $diam, $sz - $diam, $diam, $diam, 0, 90)
+            $path.AddArc(0, $sz - $diam, $diam, $diam, 90, 90)
+            $path.CloseFigure()
+            $g.SetClip($path)
+
+            $destRect = New-Object System.Drawing.Rectangle(0, 0, $sz, $sz)
+            $g.DrawImage($srcImg, $destRect, $cropRect, [System.Drawing.GraphicsUnit]::Pixel)
+
+            $ms = New-Object System.IO.MemoryStream
+            $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
+            $pngChunks.Add($ms.ToArray())
+
+            $ms.Dispose()
+            $path.Dispose()
+            $g.Dispose()
+            $bmp.Dispose()
+          }
+          $srcImg.Dispose()
+
+          # Write standard ICO header + PNG directory entries
+          $icoStream = [System.IO.File]::Create((Join-Path (Get-Location) "build/icon.ico"))
+          $bw = New-Object System.IO.BinaryWriter($icoStream)
+          $bw.Write([uint16]0)               # Reserved
+          $bw.Write([uint16]1)               # Type: ICO
+          $bw.Write([uint16]$sizes.Count)    # Image count
+
+          $offset = 6 + (16 * $sizes.Count)
+          for ($i = 0; $i -lt $sizes.Count; $i++) {
+            $sz = $sizes[$i]
+            $bytes = $pngChunks[$i]
+            $dimByte = if ($sz -eq 256) { [byte]0 } else { [byte]$sz }
+            $bw.Write($dimByte)
+            $bw.Write($dimByte)
+            $bw.Write([byte]0)               # Color palette
+            $bw.Write([byte]0)               # Reserved
+            $bw.Write([uint16]1)             # Planes
+            $bw.Write([uint16]32)            # Bits per pixel
+            $bw.Write([uint32]$bytes.Length) # Data size
+            $bw.Write([uint32]$offset)       # Data offset
+            $offset += $bytes.Length
+          }
+          foreach ($bytes in $pngChunks) {
+            $bw.Write($bytes)
+          }
+          $bw.Close()
+          $icoStream.Close()
+          Get-Item "build/icon.ico" | Select-Object Name, Length
+
+      - name: 7. Download SumatraPDF Portable (Ultra-Fast Direct Windows PDF Printing)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "electron/bin" | Out-Null
+          $zipPath = "electron/bin/sumatra.zip"
+          $outExe = "electron/bin/SumatraPDF.exe"
+          $urls = @(
+            "https://www.sumatrapdfreader.org/dl/rel/3.5.2/SumatraPDF-3.5.2-64.zip",
+            "https://kjkpubsf.sfo2.digitaloceanspaces.com/software/sumatrapdf/rel/3.5.2/SumatraPDF-3.5.2-64.zip"
+          )
+          $downloaded = $false
+          foreach ($url in $urls) {
+            try {
+              Write-Host "Trying SumatraPDF download from: $url"
+              Invoke-WebRequest -Uri $url -OutFile $zipPath -UseBasicParsing -TimeoutSec 60
+              Expand-Archive -Path $zipPath -DestinationPath "electron/bin/extracted" -Force
+              $found = Get-ChildItem -Path "electron/bin/extracted" -Filter "*.exe" -Recurse | Select-Object -First 1
+              if ($found) {
+                Move-Item -Path $found.FullName -Destination $outExe -Force
+                $downloaded = $true
+                break
+              }
+            } catch {
+              Write-Warning "Failed from $url : $_"
+            } finally {
+              Remove-Item -Path $zipPath -Force -ErrorAction SilentlyContinue
+              Remove-Item -Path "electron/bin/extracted" -Recurse -Force -ErrorAction SilentlyContinue
+            }
+          }
+          if ($downloaded -and (Test-Path $outExe)) {
+            Write-Host "Bundled fast print engine SumatraPDF.exe successfully!"
+            Get-Item $outExe | Select-Object Name, Length
+          } else {
+            Write-Warning "Could not download SumatraPDF.exe — app will build using Windows Native PrintTo fallback."
+            Set-Content -Path "electron/bin/README.txt" -Value "Place SumatraPDF.exe here for ultra-fast direct PDF spooling."
+          }
+
+      - name: 8. Install Electron & Electron Builder (CI Runner Only)
+        shell: pwsh
+        run: |
+          npm install --no-save --no-audit --no-fund electron@33.4.5 electron-builder@25.1.8
+
+      - name: 9. Prepare Electron Entry Metadata & Build Windows EXE Installers
+        shell: pwsh
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: |
+          node -e "
+            const fs = require('fs');
+            const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+            pkg.name = 'alg-print-desktop';
+            pkg.version = '${{ steps.meta.outputs.version }}';
+            pkg.description = 'ALG PRINT — محطة الطباعة المباشرة والتجميع السريع لويندوز';
+            pkg.author = 'Eng. Wael El-Gamal <01222355769>';
+            pkg.main = 'electron/main.cjs';
+            fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2));
+          "
+          npx electron-builder --win --x64 --config electron-builder.yml --publish never
+          Get-ChildItem -Path "release" -Filter "*.exe" | Select-Object Name, @{N='SizeMB';E={[math]::Round($_.Length/1MB,2)}}
+
+      - name: 10. Upload Windows Setup & Portable EXE Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ALG-PRINT-Windows-x64-v${{ steps.meta.outputs.version }}
+          path: |
+            release/*.exe
+            release/*.blockmap
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: 11. Publish GitHub Release (on tag or manual option)
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.create_release == true
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.meta.outputs.version }}
+          name: "ALG | PRINT Desktop v${{ steps.meta.outputs.version }} (Windows EXE)"
+          draft: false
+          prerelease: false
+          body: |
+            ## 🖨️ ALG | PRINT Desktop Pro v${{ steps.meta.outputs.version }}
+
+            ### الملفات المرفقة:
+            - **`ALG-PRINT-Setup-${{ steps.meta.outputs.version }}-x64.exe`**: ملف التثبيت الكامل لويندوز (ينشئ اختصار على سطح المكتب وقائمة ابدأ — يدعم العربية والإنجليزية).
+            - **`ALG-PRINT-Portable-${{ steps.meta.outputs.version }}-x64.exe`**: نسخة محمولة تعمل فوراً بدون تثبيت (مناسبة للفلاشة).
+
+            ### أبرز المميزات:
+            - اكتشاف تلقائي فوري لجميع الطابعات المثبتة على ويندوز وأدراج الورق الحقيقية (`PaperSources`).
+            - محرك **SumatraPDF Fast Direct Engine** مدمج لطباعة مئات الصفحات بصمت وسرعة فائقة بدون بطء.
+            - عدّاد مباشر **فاضل كام ورقة** مربوط بطابور طباعة ويندوز (`Windows Spooler`) مع إمكانية الإلغاء أو التصغير.
+            - تصميم احترافي من **3 أقسام متجاورة** ببارات علوية داكنة + **الزر السحري (5 ثيمات)**.
+            - معاينة حية (`pdfjs-dist`) + تجميع (`1-up / 2-up / 4-up`) + **بوكليت عربي وإنجليزي** + علامة مائية وترقيم.
+            - يعمل **100% أوفلاين بدون إنترنت**.
+
+            ---
+            **برمجة ودعم فني : م / وائل الجمال | تليفون : 01222355769**
+          files: |
+            release/ALG-PRINT-Setup-*.exe
+            release/ALG-PRINT-Portable-*.exe

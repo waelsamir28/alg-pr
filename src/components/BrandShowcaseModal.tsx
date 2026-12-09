@@ -109,12 +109,12 @@ export const BrandShowcaseModal: React.FC<BrandShowcaseModalProps> = ({
                 className="text-[10.5px] font-bold mb-1.5 px-1"
                 style={{ color: 'var(--ink-muted)' }}
               >
-                الخلفية البانورامية الأصلية (تتناسق ألوانها تلقائياً مع الـ 5 ثيمات):
+                الخلفية البانورامية الجديدة (نصف الارتفاع السابق):
               </div>
               <img
                 src={algBannerSrc}
                 alt="خلفية البانر"
-                className="w-full h-24 sm:h-32 object-cover rounded-xl border border-white/10"
+                className="w-full h-auto rounded-xl border border-white/10"
               />
             </div>
           </section>

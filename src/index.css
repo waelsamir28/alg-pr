@@ -944,8 +944,8 @@
 }
 
 .studio-banner-art {
-  aspect-ratio: 1366 / 157;
-  max-height: 240px;
+  aspect-ratio: 1920 / 110;
+  max-height: 110px;
 }
 
 .studio-banner-art > img {

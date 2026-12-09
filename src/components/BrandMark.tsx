@@ -1,7 +1,7 @@
 import React from 'react';
 import algLogoSrc from '../assets/alg-logo.png';
 import algIconSrc from '../assets/alg-icon.png';
-import algBannerSrc from '../assets/alg-banner.png';
+import algBannerSrc from '../assets/alg-banner-wide.png';
 
 export { algLogoSrc, algIconSrc, algBannerSrc };
 

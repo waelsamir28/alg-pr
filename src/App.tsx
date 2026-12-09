@@ -1215,7 +1215,7 @@ export function App() {
 
       {/* Toast Notification */}
       {toast && (
-        <div className="fixed top-[120px] sm:top-[180px] lg:top-[230px] left-1/2 -translate-x-1/2 z-50 w-[calc(100%-24px)] max-w-md animate-studio-in pointer-events-auto">
+        <div className="fixed top-[100px] sm:top-[135px] lg:top-[175px] left-1/2 -translate-x-1/2 z-50 w-[calc(100%-24px)] max-w-md animate-studio-in pointer-events-auto">
           <div
             className={`rounded-xl px-3.5 py-2.5 shadow-2xl backdrop-blur-md flex items-center justify-between gap-2 text-[12px] font-bold ${
               toast.kind === 'error'

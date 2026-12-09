@@ -3,6 +3,7 @@ import {
   AlertCircle,
   CheckCircle2,
   Eye,
+  History,
   Leaf,
   ListOrdered,
   Loader2,
@@ -19,6 +20,7 @@ import type {
   ImpositionProgress,
   LicenseState,
   PricingConfig,
+  PrintButtonPhase,
   PrintSettings,
   QueueItem,
   ThemeId,
@@ -68,13 +70,31 @@ import {
 } from './engine/windowsPrinters';
 import { SplashScreen } from './components/SplashScreen';
 import { PasswordGate } from './components/PasswordGate';
-import { HeroBanner } from './components/HeroBanner';
 import { PrinterAndQueuePanel } from './components/PrinterAndQueuePanel';
 import { InlineSettingsPanel } from './components/InlineSettingsPanel';
 import { LiveSheetPreview } from './components/LiveSheetPreview';
 import { AdminPriceModal } from './components/AdminPriceModal';
 import { BrandShowcaseModal } from './components/BrandShowcaseModal';
 import { LivePrintCounterModal } from './components/LivePrintCounterModal';
+import { HeroBanner } from './components/HeroBanner';
+import { WorkspaceSettingsModal, type SessionPersistenceStatus } from './components/WorkspaceSettingsModal';
+import type {
+  ShortcutAction,
+  WorkspacePreferences,
+} from './types/preferences';
+import {
+  findPreset,
+  loadWorkspacePreferences,
+  matchesShortcut,
+  resolveBannerVariant,
+  saveWorkspacePreferences,
+  shortcutLabel,
+} from './utils/preferences';
+import {
+  clearSessionSnapshot,
+  loadSessionSnapshot,
+  saveSessionSnapshot,
+} from './utils/sessionStorage';
 
 type MobileTab = 'queue' | 'settings' | 'preview';
 
@@ -104,6 +124,13 @@ export function App() {
 
   // 5-Theme Magic Switcher state
   const [themeId, setThemeId] = useState<ThemeId>(() => loadSavedTheme());
+  const [preferences, setPreferences] = useState<WorkspacePreferences>(() =>
+    loadWorkspacePreferences()
+  );
+  const [showWorkspaceSettings, setShowWorkspaceSettings] = useState(false);
+  const [sessionStatus, setSessionStatus] =
+    useState<SessionPersistenceStatus>('loading');
+  const sessionHydratedRef = useRef(false);
 
   // Windows Printer auto-discovery state
   const [printers, setPrinters] = useState<WindowsPrinter[]>([]);
@@ -143,6 +170,7 @@ export function App() {
   const [printError, setPrintError] = useState<string | null>(null);
   const [printStatusNote, setPrintStatusNote] = useState<string | null>(null);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
+  const [lastPrintedItems, setLastPrintedItems] = useState<QueueItem[]>([]);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -164,6 +192,33 @@ export function App() {
     saveTheme(themeId);
   }, [themeId]);
 
+  // Persist workspace preferences and expose accessibility modes to CSS.
+  useEffect(() => {
+    saveWorkspacePreferences(preferences);
+    const root = document.documentElement;
+    root.setAttribute(
+      'data-reduced-motion',
+      preferences.reducedMotion ? 'true' : 'false'
+    );
+    root.setAttribute(
+      'data-contrast',
+      preferences.highContrast ? 'high' : 'normal'
+    );
+    root.setAttribute(
+      'data-keyboard-nav',
+      preferences.keyboardNavigation ? 'true' : 'false'
+    );
+  }, [preferences]);
+
+  const resolvedBanner = useMemo(
+    () => resolveBannerVariant(preferences.bannerVariant, themeId),
+    [preferences.bannerVariant, themeId]
+  );
+
+  const toggleBanner = useCallback(() => {
+    setPreferences((prev) => ({ ...prev, bannerHidden: !prev.bannerHidden }));
+  }, []);
+
   const showToast = useCallback(
     (kind: ToastNotice['kind'], text: string, duration = 3400) => {
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
@@ -175,6 +230,87 @@ export function App() {
     },
     []
   );
+
+  // Restore the previous local session (files, per-file settings and last job).
+  useEffect(() => {
+    let cancelled = false;
+
+    if (!preferences.persistSession) {
+      sessionHydratedRef.current = true;
+      setSessionStatus('disabled');
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    setSessionStatus('loading');
+    void loadSessionSnapshot().then((snapshot) => {
+      if (cancelled) return;
+      if (snapshot && snapshot.queue.length > 0) {
+        setQueue(snapshot.queue);
+        setSelectedId(
+          snapshot.selectedId &&
+            snapshot.queue.some((item) => item.id === snapshot.selectedId)
+            ? snapshot.selectedId
+            : (snapshot.queue[0]?.id ?? null)
+        );
+        setLastPrintedItems(snapshot.lastPrintedItems);
+        lastPrintedItemsRef.current = snapshot.lastPrintedItems;
+        showToast(
+          'info',
+          `تمت استعادة ${snapshot.queue.length} ملف وإعداداتها من الجلسة السابقة.`,
+          3600
+        );
+      } else if (snapshot && snapshot.lastPrintedItems.length > 0) {
+        setLastPrintedItems(snapshot.lastPrintedItems);
+        lastPrintedItemsRef.current = snapshot.lastPrintedItems;
+      }
+      sessionHydratedRef.current = true;
+      setSessionStatus('saved');
+    });
+
+    return () => {
+      cancelled = true;
+    };
+    // Intentionally run once on startup; subsequent saves are handled below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Save a debounced IndexedDB snapshot so large PDF bytes never touch localStorage.
+  useEffect(() => {
+    if (!sessionHydratedRef.current) return;
+    if (!preferences.persistSession) {
+      setSessionStatus('disabled');
+      void clearSessionSnapshot();
+      return;
+    }
+
+    setSessionStatus('saving');
+    const timer = window.setTimeout(() => {
+      void saveSessionSnapshot(queue, selectedId, lastPrintedItems).then((ok) => {
+        setSessionStatus(ok ? 'saved' : 'error');
+      });
+    }, 650);
+    return () => window.clearTimeout(timer);
+  }, [queue, selectedId, lastPrintedItems, preferences.persistSession]);
+
+  // Flush immediately when the window is backgrounded/closed so the latest
+  // queue settings and last job are not lost inside the debounce window.
+  useEffect(() => {
+    const flush = () => {
+      if (!sessionHydratedRef.current || !preferences.persistSession) return;
+      void saveSessionSnapshot(queue, selectedId, lastPrintedItems);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [lastPrintedItems, preferences.persistSession, queue, selectedId]);
 
   const applyThemeWithFlash = useCallback(
     (next: ThemeId, announce = true) => {
@@ -523,12 +659,53 @@ export function App() {
     showToast('info', 'تم تفريغ طابور الملفات.');
   }, [queue, showToast]);
 
+  const handleNewSession = useCallback(() => {
+    if (
+      (queue.length > 0 || lastPrintedItems.length > 0) &&
+      !window.confirm(
+        'بدء جلسة جديدة؟ سيتم تفريغ الطابور وحذف آخر أمر محفوظ مع الاحتفاظ بالتفضيلات والإعدادات المسبقة.'
+      )
+    ) {
+      return;
+    }
+
+    queue.forEach((item) => evictPdfCache(item.id));
+    lastPrintedItems.forEach((item) => evictPdfCache(item.id));
+    stopSpoolTracker();
+    if (generatedJob?.blobUrl) URL.revokeObjectURL(generatedJob.blobUrl);
+    setQueue([]);
+    setSelectedId(null);
+    setLastPrintedItems([]);
+    lastPrintedItemsRef.current = [];
+    setGeneratedJob(null);
+    setSpoolSession(null);
+    setPrintProgress(null);
+    setPrintError(null);
+    setPrintStatusNote(null);
+    setPrintModalOpen(false);
+    setMobileTab('queue');
+    setFullscreenPreview(false);
+    sessionHydratedRef.current = true;
+    void clearSessionSnapshot().then(() => {
+      setSessionStatus(preferences.persistSession ? 'saved' : 'disabled');
+    });
+    showToast('success', 'بدأت جلسة جديدة — الاحتفاظ بالتفضيلات والإعدادات المسبقة.');
+  }, [
+    generatedJob,
+    lastPrintedItems,
+    preferences.persistSession,
+    queue,
+    showToast,
+    stopSpoolTracker,
+  ]);
+
   // Derived Smart Pricing & Paper Savings Totals
   const totals = useMemo(() => {
     let totalPhysicalSheets = 0;
     let totalOutputPdfPages = 0;
     let totalSavedSheets = 0;
     let totalCost = 0;
+    let totalSourcePages = 0;
     let hasInvalidRange = false;
 
     for (const item of queue) {
@@ -538,6 +715,7 @@ export function App() {
         item.settings.customRange
       );
       if (!range.isValid) hasInvalidRange = true;
+      else totalSourcePages += range.pages.length;
       const b = calculateItemCost(item, pricing);
       totalPhysicalSheets += b.totalPhysicalSheets;
       totalOutputPdfPages += b.totalOutputPdfPages;
@@ -550,6 +728,7 @@ export function App() {
       totalPhysicalSheets,
       totalOutputPdfPages,
       totalSavedSheets,
+      totalSourcePages,
       totalCost: Math.round(totalCost * 100) / 100,
       hasInvalidRange,
     };
@@ -558,6 +737,75 @@ export function App() {
   const selectedItem = useMemo(
     () => queue.find((i) => i.id === selectedId) ?? queue[0] ?? null,
     [queue, selectedId]
+  );
+
+  const handleReorderPages = useCallback(
+    (pageOrder: number[]) => {
+      if (!selectedItem) return;
+      handleUpdateItemSettings(selectedItem.id, { pageOrder });
+    },
+    [handleUpdateItemSettings, selectedItem]
+  );
+
+  const handleApplyPreset = useCallback(
+    (presetId: string) => {
+      if (!selectedItem) {
+        showToast('error', 'أضف ملفاً أو حدّد ملفاً لتطبيق الإعداد المسبق.');
+        return;
+      }
+      const preset = findPreset(presetId, preferences.customPresets);
+      if (!preset) return;
+      setQueue((prev) =>
+        prev.map((item) =>
+          item.id === selectedItem.id
+            ? {
+                ...item,
+                settings: { ...item.settings, ...preset.settings },
+              }
+            : item
+        )
+      );
+      setPreferences((prev) => ({ ...prev, lastPresetId: presetId }));
+      showToast(
+        'success',
+        `تم تطبيق «${preset.name}» على ${selectedItem.name} مع الاحتفاظ ببقية إعدادات الملف.`,
+        2600
+      );
+    },
+    [preferences.customPresets, selectedItem, showToast]
+  );
+
+  const handleSaveCustomPreset = useCallback(
+    (name: string, settings: Partial<PrintSettings>) => {
+      const id = `custom-${Date.now().toString(36)}-${Math.random()
+        .toString(36)
+        .slice(2, 6)}`;
+      setPreferences((prev) => ({
+        ...prev,
+        customPresets: [
+          ...prev.customPresets,
+          { id, name, settings, createdAt: Date.now() },
+        ],
+        lastPresetId: id,
+      }));
+      showToast('success', `تم حفظ الإعداد المسبق «${name}» للاستخدام الدائم.`);
+    },
+    [showToast]
+  );
+
+  const handleDeleteCustomPreset = useCallback(
+    (presetId: string) => {
+      setPreferences((prev) => ({
+        ...prev,
+        customPresets: prev.customPresets.filter(
+          (preset) => preset.id !== presetId
+        ),
+        lastPresetId:
+          prev.lastPresetId === presetId ? null : prev.lastPresetId,
+      }));
+      showToast('info', 'تم حذف الإعداد المسبق.');
+    },
+    [showToast]
   );
 
   /**
@@ -787,6 +1035,7 @@ export function App() {
       }
 
       lastPrintedItemsRef.current = itemsToPrint;
+      setLastPrintedItems(itemsToPrint);
 
       const batchCost =
         Math.round(
@@ -1061,6 +1310,24 @@ export function App() {
     ]
   );
 
+  const handleReprintLast = useCallback(() => {
+    if (!canUseWorkspace()) return;
+    const batch =
+      lastPrintedItems.length > 0
+        ? lastPrintedItems
+        : lastPrintedItemsRef.current;
+    if (batch.length === 0) {
+      showToast('info', 'لا يوجد أمر طباعة سابق محفوظ بعد.');
+      return;
+    }
+    showToast(
+      'info',
+      `إعادة طباعة آخر أمر (${batch.length} ملف) بنفس الإعدادات المحفوظة.`,
+      2400
+    );
+    void executePrintBatch(batch);
+  }, [canUseWorkspace, executePrintBatch, lastPrintedItems, showToast]);
+
   const handleCancelPrint = useCallback(async () => {
     stopSpoolTracker();
     if (spoolSession && isElectronDesktop()) {
@@ -1097,28 +1364,131 @@ export function App() {
     window.open(url, '_blank', 'noopener,noreferrer');
   }, [queue, pricing, showToast]);
 
-  // Pro Desktop Keyboard Shortcuts (Ctrl+O add, Ctrl+P fast print, Ctrl+T magic theme)
+  const focusWorkspaceZone = useCallback((zone: MobileTab) => {
+    setMobileTab(zone);
+    window.setTimeout(() => {
+      document
+        .querySelector<HTMLElement>(`[data-workspace-zone="${zone}"]`)
+        ?.focus();
+    }, 20);
+  }, []);
+
+  // Fully customizable pro shortcuts + accessible region navigation.
   useEffect(() => {
     if (stage !== 'workspace') return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey)) return;
-      const key = e.key.toLowerCase();
-      if (key === 'o') {
-        e.preventDefault();
-        fileInputRef.current?.click();
-      } else if (key === 'p') {
-        e.preventDefault(); // NEVER allow browser blank HTML print!
-        if (queue.length > 0 && !importingLabel) {
-          void executePrintBatch(queue);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.repeat) return;
+      if (
+        showWorkspaceSettings ||
+        showAdminModal ||
+        showBrandShowcase ||
+        fullscreenPreview ||
+        printModalOpen
+      ) {
+        return;
+      }
+
+      const target = event.target as HTMLElement | null;
+      const isTyping =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
+      if (isTyping) return;
+
+      if (preferences.keyboardNavigation && event.altKey && !event.ctrlKey) {
+        if (event.key === '1') {
+          event.preventDefault();
+          focusWorkspaceZone('queue');
+          return;
         }
-      } else if (key === 't' && !e.shiftKey) {
-        e.preventDefault();
-        handleCycleTheme();
+        if (event.key === '2') {
+          event.preventDefault();
+          focusWorkspaceZone('settings');
+          return;
+        }
+        if (event.key === '3') {
+          event.preventDefault();
+          focusWorkspaceZone('preview');
+          return;
+        }
+      }
+
+      if (preferences.keyboardNavigation && event.key === 'F6') {
+        event.preventDefault();
+        const zones = Array.from(
+          document.querySelectorAll<HTMLElement>('[data-workspace-zone]')
+        ).filter((zone) => zone.getClientRects().length > 0);
+        const currentIndex = zones.findIndex((zone) =>
+          zone.contains(document.activeElement)
+        );
+        const next = zones[(currentIndex + 1 + zones.length) % zones.length];
+        next?.focus();
+        return;
+      }
+
+      const actions: Array<[ShortcutAction, () => void]> = [
+        [
+          'toggleBanner',
+          () => {
+            toggleBanner();
+            showToast(
+              'info',
+              preferences.bannerHidden
+                ? 'تم إظهار البانر.'
+                : 'تم إخفاء البانر وتوسيع مساحة العمل.',
+              1600
+            );
+          },
+        ],
+        [
+          'addFiles',
+          () => {
+            fileInputRef.current?.click();
+          },
+        ],
+        [
+          'print',
+          () => {
+            if (queue.length > 0 && !importingLabel) {
+              void executePrintBatch(queue);
+            }
+          },
+        ],
+        ['cycleTheme', handleCycleTheme],
+        ['reprintLast', handleReprintLast],
+      ];
+
+      for (const [action, run] of actions) {
+        if (matchesShortcut(event, preferences.shortcuts[action])) {
+          event.preventDefault();
+          run();
+          return;
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [stage, queue, importingLabel, executePrintBatch, handleCycleTheme]);
+  }, [
+    executePrintBatch,
+    focusWorkspaceZone,
+    fullscreenPreview,
+    handleCycleTheme,
+    handleReprintLast,
+    importingLabel,
+    preferences.bannerHidden,
+    preferences.keyboardNavigation,
+    preferences.shortcuts,
+    printModalOpen,
+    queue,
+    showAdminModal,
+    showBrandShowcase,
+    showWorkspaceSettings,
+    showToast,
+    stage,
+    toggleBanner,
+  ]);
 
   // Drag-and-drop handlers
   const onDragOver = (e: React.DragEvent) => {
@@ -1167,6 +1537,58 @@ export function App() {
   const isBackgroundCompleted =
     !printModalOpen && spoolSession && spoolSession.phase === 'completed';
 
+  const hasFailedPrint =
+    Boolean(printError) ||
+    spoolSession?.phase === 'error' ||
+    spoolSession?.phase === 'cancelled';
+  const isPreparingPrint = Boolean(
+    printProgress && !spoolSession && !hasFailedPrint
+  );
+  const isActivelyPrinting = Boolean(
+    spoolSession &&
+      (spoolSession.phase === 'building' ||
+        spoolSession.phase === 'spooling' ||
+        spoolSession.phase === 'printing' ||
+        spoolSession.phase === 'paused')
+  );
+  const printButtonPhase: PrintButtonPhase = hasFailedPrint
+    ? 'ready'
+    : isPreparingPrint
+      ? 'preparing'
+      : isActivelyPrinting
+        ? 'printing'
+        : spoolSession?.phase === 'completed'
+          ? 'completed'
+          : 'ready';
+
+  const bannerProgress = {
+    active: isPreparingPrint || isActivelyPrinting,
+    percent: isPreparingPrint
+      ? (printProgress?.percent ?? 4)
+      : isActivelyPrinting && spoolSession
+        ? spoolSession.phase === 'spooling'
+          ? Math.max(96, printProgress?.percent ?? 96)
+          : Math.round(
+              (spoolSession.printedSheets /
+                Math.max(1, spoolSession.totalPhysicalSheets)) *
+                100
+            )
+        : 0,
+    label:
+      printProgress?.message ||
+      spoolSession?.spoolerStatusText ||
+      'جاري تجهيز الطباعة...',
+    phase: (isPreparingPrint ? 'preparing' : 'printing') as
+      | 'preparing'
+      | 'printing',
+  };
+
+  const printSummary = {
+    fileCount: totals.totalFiles,
+    pageCount: totals.totalSourcePages,
+    costLabel: formatMoney(totals.totalCost, pricing.currencyLabel),
+  };
+
   return (
     <div
       className={`min-h-dvh lg:h-dvh flex flex-col studio-app lg:overflow-hidden${fullscreenMode === 'expanded' ? ' workspace-expanded' : ''}`}
@@ -1174,6 +1596,19 @@ export function App() {
       onDragLeave={onDragLeave}
       onDrop={onDrop}
     >
+      <a
+        href="#main-workspace"
+        className="skip-link"
+        onClick={(event) => {
+          event.preventDefault();
+          document
+            .getElementById('main-workspace')
+            ?.focus();
+        }}
+      >
+        تخطَّ إلى مساحة العمل
+      </a>
+
       {/* Hidden Multi-File Picker */}
       <input
         ref={fileInputRef}
@@ -1200,17 +1635,35 @@ export function App() {
         fullscreenMode={fullscreenMode}
         onToggleFullscreen={toggleFullscreen}
         activePrinter={activePrinter}
+        printers={printers}
+        selectedPrinterName={selectedPrinterName}
+        onSelectPrinter={(name) => {
+          setSelectedPrinterName(name);
+          showToast('info', `تم الارتباط بالطابعة: ${name}`, 2000);
+        }}
         isLiveWindows={isLiveWindows}
         hasSumatra={hasSumatra}
         isScanningPrinters={isScanningPrinters}
+        preferences={preferences}
+        resolvedBanner={resolvedBanner}
+        onToggleBanner={toggleBanner}
+        onOpenWorkspaceSettings={() => setShowWorkspaceSettings(true)}
         onAddFiles={() => fileInputRef.current?.click()}
         onRescanPrinters={() => void scanPrinters(false)}
+        onOpenDriverProps={() => void handleOpenDriverProps()}
+        onOpenWindowsQueue={() => void handleOpenWindowsQueue()}
         onOpenBrandShowcase={() => setShowBrandShowcase(true)}
         onOpenAdmin={() => setShowAdminModal(true)}
         onPrintNow={() => void executePrintBatch(queue)}
+        onOpenPrintMonitor={() => setPrintModalOpen(true)}
+        onReprintLast={handleReprintLast}
+        canReprint={lastPrintedItems.length > 0}
         canPrint={queue.length > 0 && !importingLabel}
         queueCount={queue.length}
         importing={Boolean(importingLabel)}
+        printPhase={printButtonPhase}
+        printSummary={printSummary}
+        progress={bannerProgress}
       />
 
       {/* Toast Notification */}
@@ -1334,10 +1787,16 @@ export function App() {
           MAIN 3-COLUMN SIDE-BY-SIDE STUDIO WORKSTATION
           RTL order: Right = Panel 1 (Printers & Queue) | Center = Panel 2 (Settings) | Left = Panel 3 (Live Preview)
           ===================================================================== */}
-      <main className="flex-1 lg:min-h-0 max-w-[1680px] w-full mx-auto px-3 sm:px-5 py-3 pb-36 lg:pb-3">
+      <main
+        id="main-workspace"
+        tabIndex={-1}
+        className="flex-1 lg:min-h-0 max-w-[1680px] w-full mx-auto px-3 sm:px-5 py-3 pb-36 lg:pb-3"
+      >
         <div className="grid grid-cols-1 lg:grid-cols-[315px_370px_minmax(0,1fr)] xl:grid-cols-[345px_410px_minmax(0,1fr)] gap-3 sm:gap-3.5 lg:h-full">
           {/* COLUMN 1 (RIGHT IN RTL): WINDOWS PRINTERS & FILE QUEUE */}
           <div
+            data-workspace-zone="queue"
+            tabIndex={-1}
             className={`lg:h-full lg:min-h-0 ${
               mobileTab === 'queue' ? 'block' : 'hidden lg:block'
             }`}
@@ -1370,6 +1829,7 @@ export function App() {
               onMergeImages={() => void handleMergeImages()}
               onApplySelectedToAll={handleApplySelectedToAll}
               onClearQueue={handleClearQueue}
+              onNewSession={handleNewSession}
               onJumpToSettings={(id) => {
                 setSelectedId(id);
                 setMobileTab('settings');
@@ -1378,11 +1838,14 @@ export function App() {
                 setSelectedId(id);
                 setMobileTab('preview');
               }}
+              tooltipLanguage={preferences.tooltipLanguage}
             />
           </div>
 
           {/* COLUMN 2 (CENTER IN RTL): INDEPENDENT PER-FILE PRINT SETTINGS */}
           <div
+            data-workspace-zone="settings"
+            tabIndex={-1}
             className={`lg:h-full lg:min-h-0 ${
               mobileTab === 'settings' ? 'block' : 'hidden lg:block'
             }`}
@@ -1399,11 +1862,15 @@ export function App() {
               }}
               onPrintSingleItem={(it) => void executePrintBatch([it])}
               onAddFiles={() => fileInputRef.current?.click()}
+              onApplyQuickPreset={handleApplyPreset}
+              tooltipLanguage={preferences.tooltipLanguage}
             />
           </div>
 
           {/* COLUMN 3 (LEFT IN RTL): LIVE INTERACTIVE SHEET PREVIEW */}
           <div
+            data-workspace-zone="preview"
+            tabIndex={-1}
             className={`lg:h-full lg:min-h-0 ${
               mobileTab === 'preview' ? 'block min-h-[540px]' : 'hidden lg:block'
             }`}
@@ -1412,6 +1879,8 @@ export function App() {
               item={selectedItem}
               onExpand={() => setFullscreenPreview(true)}
               onAddFiles={() => fileInputRef.current?.click()}
+              onReorderPages={handleReorderPages}
+              tooltipLanguage={preferences.tooltipLanguage}
             />
           </div>
         </div>
@@ -1551,23 +2020,65 @@ export function App() {
             <div className="grid grid-cols-12 sm:flex items-center gap-2 shrink-0">
               <button
                 type="button"
-                disabled={queue.length === 0 || Boolean(importingLabel)}
-                onClick={() => void executePrintBatch(queue)}
-                title="معالجة وطباعة كل الطابور الآن (Ctrl+P)"
-                className="print-cta col-span-7 sm:w-auto h-10 sm:h-11 px-4 sm:px-6 text-[12.5px] sm:text-[13.5px] font-black inline-flex items-center justify-center gap-2 cursor-pointer"
+                disabled={
+                  printButtonPhase === 'ready' &&
+                  (queue.length === 0 || Boolean(importingLabel))
+                }
+                onClick={() => {
+                  if (
+                    printButtonPhase === 'printing' ||
+                    printButtonPhase === 'preparing' ||
+                    (printButtonPhase === 'completed' && queue.length === 0)
+                  ) {
+                    setPrintModalOpen(true);
+                  } else {
+                    void executePrintBatch(queue);
+                  }
+                }}
+                title={`${printSummary.fileCount} ملف • ${printSummary.pageCount} صفحة • ${printSummary.costLabel} — ${shortcutLabel(preferences.shortcuts.print)}`}
+                className={`print-cta print-cta-${printButtonPhase} col-span-6 sm:w-auto h-10 sm:h-11 px-4 sm:px-6 text-[12.5px] sm:text-[13.5px] font-black inline-flex items-center justify-center gap-2 cursor-pointer`}
               >
-                <Printer className="w-4 h-4 shrink-0" />
+                {printButtonPhase === 'preparing' ? (
+                  <Loader2 className="w-4 h-4 shrink-0 animate-spin" />
+                ) : printButtonPhase === 'completed' ? (
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                ) : (
+                  <Printer
+                    className={`w-4 h-4 shrink-0 ${
+                      printButtonPhase === 'printing' ? 'animate-pulse' : ''
+                    }`}
+                  />
+                )}
                 <span className="truncate">
-                  معالجة وطباعة الآن
-                  {queue.length > 1 ? ` (${queue.length})` : ''}
+                  {printButtonPhase === 'preparing'
+                    ? 'جاري تجهيز الصفحات...'
+                    : printButtonPhase === 'printing'
+                      ? 'جاري الطباعة — فتح العدّاد'
+                      : printButtonPhase === 'completed'
+                        ? 'اكتملت الطباعة'
+                        : 'معالجة وطباعة الآن'}
+                  {printButtonPhase === 'ready' && queue.length > 1
+                    ? ` (${queue.length})`
+                    : ''}
                 </span>
+              </button>
+
+              <button
+                type="button"
+                disabled={lastPrintedItems.length === 0}
+                onClick={handleReprintLast}
+                title={`إعادة طباعة آخر أمر بنفس الإعدادات (${shortcutLabel(preferences.shortcuts.reprintLast)})`}
+                aria-label="إعادة طباعة آخر أمر"
+                className="col-span-2 sm:w-10 studio-btn-secondary h-10 sm:h-11 px-2 inline-flex items-center justify-center cursor-pointer disabled:opacity-35"
+              >
+                <History className="w-4 h-4" />
               </button>
 
               <button
                 type="button"
                 disabled={queue.length === 0 || Boolean(importingLabel)}
                 onClick={handleSendWhatsApp}
-                className="col-span-5 sm:w-auto studio-btn-whatsapp h-10 sm:h-11 px-3 sm:px-4 text-[11.5px] sm:text-[12.5px] font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                className="col-span-4 sm:w-auto studio-btn-whatsapp h-10 sm:h-11 px-3 sm:px-4 text-[11.5px] sm:text-[12.5px] font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <MessageCircle className="w-4 h-4 shrink-0" />
                 <span className="truncate">إرسال الطلب واتساب</span>
@@ -1589,9 +2100,23 @@ export function App() {
             </a>
           </span>
           <span className="hidden xl:inline text-[10px] text-slate-400">
-            اختصارات: <kbd className="px-1 rounded bg-white/10 text-slate-200">Ctrl+O</kbd> إضافة •{' '}
-            <kbd className="px-1 rounded bg-white/10 text-slate-200">Ctrl+P</kbd> طباعة •{' '}
-            <kbd className="px-1 rounded bg-white/10 text-slate-200">Ctrl+T</kbd> تبديل الثيم
+            اختصارات:{' '}
+            <kbd className="px-1 rounded bg-white/10 text-slate-200">
+              {shortcutLabel(preferences.shortcuts.addFiles)}
+            </kbd>{' '}
+            إضافة •{' '}
+            <kbd className="px-1 rounded bg-white/10 text-slate-200">
+              {shortcutLabel(preferences.shortcuts.print)}
+            </kbd>{' '}
+            طباعة •{' '}
+            <kbd className="px-1 rounded bg-white/10 text-slate-200">
+              {shortcutLabel(preferences.shortcuts.cycleTheme)}
+            </kbd>{' '}
+            الثيم •{' '}
+            <kbd className="px-1 rounded bg-white/10 text-slate-200">
+              {shortcutLabel(preferences.shortcuts.toggleBanner)}
+            </kbd>{' '}
+            البانر
           </span>
         </footer>
       </div>
@@ -1602,6 +2127,8 @@ export function App() {
           item={selectedItem}
           isModal
           onClose={() => setFullscreenPreview(false)}
+          onReorderPages={handleReorderPages}
+          tooltipLanguage={preferences.tooltipLanguage}
         />
       )}
 
@@ -1621,6 +2148,22 @@ export function App() {
         />
       )}
 
+      {/* Workspace appearance, shortcuts, presets, persistence and accessibility */}
+      {showWorkspaceSettings && (
+        <WorkspaceSettingsModal
+          preferences={preferences}
+          onChange={setPreferences}
+          onClose={() => setShowWorkspaceSettings(false)}
+          onApplyPreset={handleApplyPreset}
+          onSaveCustomPreset={handleSaveCustomPreset}
+          onDeleteCustomPreset={handleDeleteCustomPreset}
+          onNewSession={handleNewSession}
+          sessionStatus={sessionStatus}
+          queueCount={queue.length}
+          selectedItem={selectedItem}
+        />
+      )}
+
       {/* Live Remaining-Pages Print Counter & Fast Spooler Modal */}
       {printModalOpen && (
         <LivePrintCounterModal
@@ -1633,15 +2176,10 @@ export function App() {
           soundEnabled={soundEnabled}
           onToggleSound={() => setSoundEnabled((v) => !v)}
           onCancelPrint={() => void handleCancelPrint()}
-          onReprint={() => {
-            const batch =
-              lastPrintedItemsRef.current.length > 0
-                ? lastPrintedItemsRef.current
-                : queue;
-            if (batch.length > 0) void executePrintBatch(batch);
-          }}
+          onReprint={handleReprintLast}
           onMinimize={() => setPrintModalOpen(false)}
           onClose={() => setPrintModalOpen(false)}
+          tooltipLanguage={preferences.tooltipLanguage}
         />
       )}
     </div>

@@ -100,6 +100,8 @@ export interface PrintSettings {
   fastDirectSpool: boolean;
   /** Optional dedicated printer name for this specific queue item (overrides global selected printer) */
   printerOverride?: string;
+  /** User-defined source-page order used by the live preview and PDF output. */
+  pageOrder?: number[];
 }
 
 export interface QueueItem {
@@ -314,6 +316,7 @@ export const DEFAULT_PRINT_SETTINGS: PrintSettings = {
   addPageNumbers: false,
   watermarkText: '',
   fastDirectSpool: true,
+  pageOrder: [],
 };
 
 export const DEFAULT_PRICING: PricingConfig = {
@@ -327,3 +330,5 @@ export const DEFAULT_PRICING: PricingConfig = {
   includeJobTicketPage: false,
   currencyLabel: 'ج.م',
 };
+
+export type PrintButtonPhase = 'ready' | 'preparing' | 'printing' | 'completed';

@@ -28,6 +28,7 @@ import type {
   GeneratedPrintJob,
   ImpositionProgress,
 } from '../types/print';
+import type { TooltipLanguage } from '../types/preferences';
 import {
   canWebSharePdf,
   downloadPdfJob,
@@ -58,6 +59,7 @@ interface LivePrintCounterModalProps {
   onReprint: () => void;
   onMinimize: () => void;
   onClose: () => void;
+  tooltipLanguage?: TooltipLanguage;
 }
 
 function formatEta(seconds: number): string {
@@ -81,7 +83,10 @@ export const LivePrintCounterModal: React.FC<LivePrintCounterModalProps> = ({
   onReprint,
   onMinimize,
   onClose,
+  tooltipLanguage = 'ar',
 }) => {
+  const tr = (ar: string, en: string) =>
+    tooltipLanguage === 'en' ? en : ar;
   const [actionMsg, setActionMsg] = useState<string | null>(statusNote);
   const [busyAction, setBusyAction] = useState(false);
 
@@ -301,11 +306,11 @@ export const LivePrintCounterModal: React.FC<LivePrintCounterModalProps> = ({
               onClick={onToggleSound}
               title={
                 soundEnabled
-                  ? 'إيقاف صوت التنبيه عند الانتهاء'
-                  : 'تشغيل صوت تنبيه عند انتهاء الطباعة'
+                  ? tr('إيقاف صوت التنبيه عند الانتهاء', 'Mute completion sound')
+                  : tr('تشغيل صوت تنبيه عند انتهاء الطباعة', 'Play a sound when printing completes')
               }
               className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
-              aria-label="تنبيه صوتي"
+              aria-label={tr('تنبيه صوتي', 'Sound notification')}
             >
               {soundEnabled ? (
                 <Volume2 className="w-4 h-4" style={{ color: 'var(--accent)' }} />
@@ -318,7 +323,7 @@ export const LivePrintCounterModal: React.FC<LivePrintCounterModalProps> = ({
               <button
                 type="button"
                 onClick={onMinimize}
-                title="تصغير العدّاد في الشريط السفلي والعمل على ملفات أخرى"
+                title={tr('تصغير العدّاد في الشريط السفلي والعمل على ملفات أخرى', 'Minimize counter to the bottom bar and keep working')}
                 className="h-8 px-2.5 rounded-lg bg-white/10 hover:bg-white/20 text-[10.5px] font-bold text-white inline-flex items-center gap-1 cursor-pointer"
               >
                 <Minimize2 className="w-3.5 h-3.5" />
@@ -331,7 +336,7 @@ export const LivePrintCounterModal: React.FC<LivePrintCounterModalProps> = ({
                 type="button"
                 onClick={isPrintingActive ? onMinimize : onClose}
                 className="w-8 h-8 rounded-lg bg-white/10 hover:bg-rose-500/40 text-white flex items-center justify-center cursor-pointer"
-                aria-label="إغلاق"
+                aria-label={tr('إغلاق', 'Close')}
               >
                 <X className="w-4 h-4" />
               </button>

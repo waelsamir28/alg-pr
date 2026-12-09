@@ -76,7 +76,13 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path "build" | Out-Null
-          $srcLogo = "public/images/alg-logo.png"
+          $srcLogo = "public/images/alg-icon.png"
+          if (-not (Test-Path $srcLogo)) {
+            $srcLogo = "src/assets/alg-icon.png"
+          }
+          if (-not (Test-Path $srcLogo)) {
+            $srcLogo = "public/images/alg-logo.png"
+          }
           if (-not (Test-Path $srcLogo)) {
             $srcLogo = "src/assets/alg-logo.png"
           }
@@ -86,14 +92,14 @@ jobs:
           $sizes = @(16, 24, 32, 48, 64, 128, 256)
           $pngChunks = New-Object System.Collections.Generic.List[byte[]]
 
-          # Slight center crop (6%) so rounded black outer edge of AI square icon is cleanly clipped
-          $cropMarginX = [int]($srcImg.Width * 0.06)
-          $cropMarginY = [int]($srcImg.Height * 0.06)
+          # Use the supplied installer icon as-is (it already has its own shape/alpha).
+          $cropMarginX = 0
+          $cropMarginY = 0
           $cropRect = New-Object System.Drawing.Rectangle(
             $cropMarginX,
             $cropMarginY,
-            ($srcImg.Width - 2 * $cropMarginX),
-            ($srcImg.Height - 2 * $cropMarginY)
+            $srcImg.Width,
+            $srcImg.Height
           )
 
           foreach ($sz in $sizes) {
@@ -104,17 +110,6 @@ jobs:
             $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
             $g.Clear([System.Drawing.Color]::Transparent)
 
-            # Rounded Windows 11 app-icon clip mask
-            $rad = [float]([Math]::Max(2, $sz * 0.19))
-            $path = New-Object System.Drawing.Drawing2D.GraphicsPath
-            $diam = $rad * 2
-            $path.AddArc(0, 0, $diam, $diam, 180, 90)
-            $path.AddArc($sz - $diam, 0, $diam, $diam, 270, 90)
-            $path.AddArc($sz - $diam, $sz - $diam, $diam, $diam, 0, 90)
-            $path.AddArc(0, $sz - $diam, $diam, $diam, 90, 90)
-            $path.CloseFigure()
-            $g.SetClip($path)
-
             $destRect = New-Object System.Drawing.Rectangle(0, 0, $sz, $sz)
             $g.DrawImage($srcImg, $destRect, $cropRect, [System.Drawing.GraphicsUnit]::Pixel)
 
@@ -123,7 +118,6 @@ jobs:
             $pngChunks.Add($ms.ToArray())
 
             $ms.Dispose()
-            $path.Dispose()
             $g.Dispose()
             $bmp.Dispose()
           }
@@ -210,7 +204,7 @@ jobs:
             const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
             pkg.name = 'alg-print-desktop';
             pkg.version = '${{ steps.meta.outputs.version }}';
-            pkg.description = 'ALG PRINT — محطة الطباعة المباشرة والتجميع السريع لويندوز';
+            pkg.description = 'ALG PRINT — محطة الطباعة المباشرة';
             pkg.author = 'Eng. Wael El-Gamal <01222355769>';
             pkg.main = 'electron/main.cjs';
             fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2));

@@ -1,8 +1,9 @@
 import React from 'react';
 import algLogoSrc from '../assets/alg-logo.png';
-import algBannerSrc from '../assets/alg-banner.png';
+import algIconSrc from '../assets/alg-icon.png';
+import algBannerSrc from '../assets/alg-banner-wide.png';
 
-export { algLogoSrc, algBannerSrc };
+export { algLogoSrc, algIconSrc, algBannerSrc };
 
 interface BrandMarkProps {
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';

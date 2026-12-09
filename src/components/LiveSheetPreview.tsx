@@ -6,6 +6,7 @@ import {
   FilePlus2,
   FileText,
   FlipHorizontal2,
+  GripVertical,
   LayoutGrid,
   Layers,
   Leaf,
@@ -18,6 +19,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import type { PlannedOutputSide, QueueItem } from '../types/print';
+import type { TooltipLanguage } from '../types/preferences';
 import {
   PAPER_DIMENSIONS_MM,
   buildSheetPlan,
@@ -31,6 +33,9 @@ interface LiveSheetPreviewProps {
   onClose?: () => void;
   onExpand?: () => void;
   onAddFiles?: () => void;
+  /** Called with the new 1-indexed source page order after drag/drop. */
+  onReorderPages?: (pageOrder: number[]) => void;
+  tooltipLanguage?: TooltipLanguage;
 }
 
 interface SlotRendererProps {
@@ -147,16 +152,69 @@ const PageSlotImage: React.FC<SlotRendererProps> = ({
   );
 };
 
+const MiniImposedSheet: React.FC<{
+  item: QueueItem;
+  side: PlannedOutputSide;
+  grayscale: boolean;
+}> = ({ item, side, grayscale }) => (
+  <div
+    dir="ltr"
+    className="relative bg-white paper-sheet-shadow rounded-[3px] overflow-hidden w-full"
+    style={{
+      aspectRatio: `${side.sheetWidthPt} / ${side.sheetHeightPt}`,
+      padding: `${Math.max(0, Math.min(3, (item.settings.marginPt / 595) * 100))}%`,
+    }}
+  >
+    <div
+      className="w-full h-full grid"
+      style={{
+        gridTemplateColumns: `repeat(${side.cols}, minmax(0, 1fr))`,
+        gridTemplateRows: `repeat(${side.rows}, minmax(0, 1fr))`,
+        gap: '1.2%',
+      }}
+    >
+      {side.slots
+        .slice()
+        .sort((a, b) => (a.row !== b.row ? a.row - b.row : a.col - b.col))
+        .map((slot, idx) => (
+          <div key={`${side.sideIndex}-${idx}`} className="overflow-hidden">
+            <PageSlotImage
+              cacheKey={item.id}
+              pdfBytes={item.pdfBytes}
+              pageNumber={slot.pageNumber}
+              grayscale={grayscale}
+              targetDim={420}
+              role={slot.role}
+              compactBadge
+            />
+          </div>
+        ))}
+    </div>
+    {item.settings.layout === 'booklet' && (
+      <div className="pointer-events-none absolute inset-y-0 left-1/2 border-r border-dashed border-slate-500/60" />
+    )}
+  </div>
+);
+
 export const LiveSheetPreview: React.FC<LiveSheetPreviewProps> = ({
   item,
   isModal = false,
   onClose,
   onExpand,
   onAddFiles,
+  onReorderPages,
+  tooltipLanguage = 'ar',
 }) => {
-  const [viewMode, setViewMode] = useState<'imposed' | 'source' | 'grid'>('imposed');
+  const tr = (ar: string, en: string) =>
+    tooltipLanguage === 'en' ? en : ar;
+  const [viewMode, setViewMode] = useState<
+    'imposed' | 'source' | 'compare' | 'grid'
+  >('imposed');
   const [index, setIndex] = useState(0);
   const [zoom, setZoom] = useState(100);
+  const [selectedOrderIndex, setSelectedOrderIndex] = useState<number | null>(
+    null
+  );
 
   const plan = useMemo(
     () => (item ? buildSheetPlan(item.totalPages, item.settings) : null),
@@ -191,12 +249,19 @@ export const LiveSheetPreview: React.FC<LiveSheetPreviewProps> = ({
     }
   }, [totalViews, index]);
 
+  useEffect(() => {
+    const orderLength = plan?.selectedPages.length ?? 0;
+    if (selectedOrderIndex !== null && selectedOrderIndex >= orderLength) {
+      setSelectedOrderIndex(null);
+    }
+  }, [plan?.selectedPages.length, selectedOrderIndex]);
+
   // Pre-warm next page in background for instant flipping
   useEffect(() => {
     if (!item || !plan || totalViews <= 1 || viewMode === 'grid') return;
     const nextIdx = index + 1;
     if (nextIdx >= totalViews) return;
-    if (viewMode === 'imposed') {
+    if (viewMode === 'imposed' || viewMode === 'compare') {
       plan.sidesPerCopy[nextIdx]?.slots.forEach((slot) => {
         if (slot.pageNumber !== null) {
           renderPdfPageDataUrl(item.id, item.pdfBytes, slot.pageNumber, 480).catch(
@@ -275,7 +340,9 @@ export const LiveSheetPreview: React.FC<LiveSheetPreviewProps> = ({
   }
 
   const currentSide: PlannedOutputSide | undefined =
-    viewMode === 'imposed' ? plan.sidesPerCopy[index] : undefined;
+    viewMode === 'imposed' || viewMode === 'compare'
+      ? plan.sidesPerCopy[index]
+      : undefined;
   const isGray = item.settings.color === 'bw';
   const isDuplex = plan.isBooklet || item.settings.duplex !== 'simplex';
   const zoomScale = zoom / 100;
@@ -381,9 +448,9 @@ export const LiveSheetPreview: React.FC<LiveSheetPreviewProps> = ({
             <button
               type="button"
               onClick={onExpand}
-              title="تكبير المعاينة لملء الشاشة"
+              title={tr('تكبير المعاينة لملء الشاشة', 'Expand preview to full screen')}
               className="w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
-              aria-label="تكبير معاينة الورقة"
+              aria-label={tr('تكبير معاينة الورقة', 'Expand sheet preview')}
             >
               <Maximize2 className="w-3.5 h-3.5" />
             </button>
@@ -393,7 +460,7 @@ export const LiveSheetPreview: React.FC<LiveSheetPreviewProps> = ({
               type="button"
               onClick={onClose}
               className="w-8 h-8 rounded-lg bg-white/10 hover:bg-rose-500/40 text-white flex items-center justify-center cursor-pointer"
-              aria-label="إغلاق المعاينة"
+              aria-label={tr('إغلاق المعاينة', 'Close preview')}
             >
               <X className="w-4 h-4" />
             </button>
@@ -434,11 +501,22 @@ export const LiveSheetPreview: React.FC<LiveSheetPreviewProps> = ({
           </button>
           <button
             type="button"
+            onClick={() => setViewMode('compare')}
+            className={`h-7 px-2.5 text-[10.5px] font-extrabold inline-flex items-center gap-1 cursor-pointer studio-opt ${
+              viewMode === 'compare' ? 'studio-opt-active' : ''
+            }`}
+            title={tr('مقارنة قبل/بعد جنباً إلى جنب', 'Compare before/after side by side')}
+          >
+            <FlipHorizontal2 className="w-3 h-3" />
+            <span>مقارنة</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setViewMode('grid')}
             className={`h-7 px-2 text-[10.5px] font-extrabold inline-flex items-center gap-1 cursor-pointer studio-opt ${
               viewMode === 'grid' ? 'studio-opt-active' : ''
             }`}
-            title="عرض شبكة مصغرة لكل الأوراق"
+            title={tr('عرض شبكة مصغرة لكل الأوراق', 'Show a thumbnail grid of all sheets')}
           >
             <LayoutGrid className="w-3 h-3" />
             <span className="hidden sm:inline">الشبكة</span>
@@ -460,7 +538,7 @@ export const LiveSheetPreview: React.FC<LiveSheetPreviewProps> = ({
               disabled={zoom <= 50}
               className="w-6 h-6 rounded flex items-center justify-center cursor-pointer disabled:opacity-30 hover:bg-white/10"
               style={{ color: 'var(--ink-secondary)' }}
-              aria-label="تصغير"
+              aria-label={tr('تصغير', 'Zoom out')}
             >
               <ZoomOut className="w-3.5 h-3.5" />
             </button>
@@ -476,7 +554,7 @@ export const LiveSheetPreview: React.FC<LiveSheetPreviewProps> = ({
               disabled={zoom >= 220}
               className="w-6 h-6 rounded flex items-center justify-center cursor-pointer disabled:opacity-30 hover:bg-white/10"
               style={{ color: 'var(--ink-secondary)' }}
-              aria-label="تكبير"
+              aria-label={tr('تكبير', 'Zoom in')}
             >
               <ZoomIn className="w-3.5 h-3.5" />
             </button>
@@ -486,15 +564,136 @@ export const LiveSheetPreview: React.FC<LiveSheetPreviewProps> = ({
                 onClick={() => setZoom(100)}
                 className="w-6 h-6 rounded flex items-center justify-center cursor-pointer hover:bg-white/10"
                 style={{ color: 'var(--accent)' }}
-                title="إعادة 100%"
-                aria-label="إعادة التكبير"
+                title={tr('إعادة 100%', 'Reset to 100%')}
+                aria-label={tr('إعادة التكبير', 'Reset zoom')}
               >
                 <RotateCcw className="w-3 h-3" />
               </button>
             )}
           </div>
         )}
+        <div className="hidden sm:inline-flex items-center gap-0.5">
+          {[75, 100, 150, 200].map((value) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setZoom(value)}
+              className={`h-6 min-w-8 px-1 rounded text-[9px] font-black tnum cursor-pointer ${
+                zoom === value ? 'badge-accent' : 'hover:bg-white/10'
+              }`}
+              style={{ color: zoom === value ? undefined : 'var(--ink-muted)' }}
+              title={`${tr('تكبير سريع', 'Quick zoom')} ${value}%`}
+            >
+              {value}%
+            </button>
+          ))}
+        </div>
       </div>
+
+      {/* Drag-to-order page strip — updates preview and final PDF together. */}
+      {onReorderPages && viewMode !== 'grid' && (
+        <div className="page-order-strip">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1 text-[9.5px] font-extrabold">
+              <GripVertical className="w-3 h-3" />
+              اسحب الصفحات لإعادة ترتيبها
+            </span>
+            <span className="flex items-center gap-1">
+              {selectedOrderIndex !== null && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = plan.selectedPages.slice();
+                      const target = Math.max(0, selectedOrderIndex - 1);
+                      const [moved] = next.splice(selectedOrderIndex, 1);
+                      next.splice(target, 0, moved);
+                      setSelectedOrderIndex(target);
+                      onReorderPages(next);
+                    }}
+                    disabled={selectedOrderIndex <= 0}
+                    className="page-order-move"
+                    title={tr('تقديم الصفحة', 'Move page earlier')}
+                  >
+                    →
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = plan.selectedPages.slice();
+                      const target = Math.min(
+                        next.length - 1,
+                        selectedOrderIndex + 1
+                      );
+                      const [moved] = next.splice(selectedOrderIndex, 1);
+                      next.splice(target, 0, moved);
+                      setSelectedOrderIndex(target);
+                      onReorderPages(next);
+                    }}
+                    disabled={selectedOrderIndex >= plan.selectedPages.length - 1}
+                    className="page-order-move"
+                    title={tr('تأخير الصفحة', 'Move page later')}
+                  >
+                    ←
+                  </button>
+                </>
+              )}
+              {item.settings.pageOrder && item.settings.pageOrder.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedOrderIndex(null);
+                    onReorderPages([]);
+                  }}
+                  className="page-order-reset"
+                >
+                  ترتيب تلقائي
+                </button>
+              )}
+            </span>
+          </div>
+          <div className="page-order-list" dir="rtl">
+            {plan.selectedPages.slice(0, 240).map((pageNumber, pageIndex) => (
+              <button
+                key={`${pageIndex}-${pageNumber}`}
+                type="button"
+                draggable
+                onClick={() => setSelectedOrderIndex(pageIndex)}
+                onDragStart={(event) => {
+                  event.dataTransfer.effectAllowed = 'move';
+                  event.dataTransfer.setData('text/plain', String(pageIndex));
+                }}
+                onDragOver={(event) => {
+                  event.preventDefault();
+                  event.dataTransfer.dropEffect = 'move';
+                }}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  const from = Number(event.dataTransfer.getData('text/plain'));
+                  if (!Number.isInteger(from) || from === pageIndex) return;
+                  const next = plan.selectedPages.slice();
+                  const [moved] = next.splice(from, 1);
+                  next.splice(pageIndex, 0, moved);
+                  setSelectedOrderIndex(pageIndex);
+                  onReorderPages(next);
+                }}
+                className={`page-order-chip ${
+                  selectedOrderIndex === pageIndex ? 'is-selected' : ''
+                }`}
+                title={`${tr('صفحة', 'Page')} ${pageNumber} — ${tr('اسحب لتغيير موضعها', 'drag to reorder')}`}
+              >
+                <GripVertical className="w-2.5 h-2.5 opacity-50" />
+                {pageNumber}
+              </button>
+            ))}
+            {plan.selectedPages.length > 240 && (
+              <span className="page-order-more">
+                +{plan.selectedPages.length - 240} صفحة
+              </span>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Drafting Stage */}
       <div className="relative flex-1 min-h-[300px] preview-stage overflow-auto p-4 sm:p-5 flex flex-col">
@@ -617,7 +816,49 @@ export const LiveSheetPreview: React.FC<LiveSheetPreviewProps> = ({
               </div>
             )}
 
-            {viewMode === 'imposed' && !rangeResult.isValid ? (
+            {viewMode === 'compare' && currentSide ? (
+              <div className="w-full max-w-5xl mx-auto my-auto grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+                <div className="min-w-0">
+                  <div className="compare-label">قبل — الصفحة الأصلية</div>
+                  <div
+                    className="relative bg-white paper-sheet-shadow rounded-[3px] overflow-hidden mx-auto"
+                    style={{
+                      width: `min(100%, ${Math.round(baseWidthPx * 0.78 * zoomScale)}px)`,
+                      aspectRatio: `${aspectRatio}`,
+                    }}
+                  >
+                    <PageSlotImage
+                      cacheKey={item.id}
+                      pdfBytes={item.pdfBytes}
+                      pageNumber={
+                        plan.selectedPages[
+                          Math.min(index, Math.max(0, plan.selectedPages.length - 1))
+                        ] ?? 1
+                      }
+                      grayscale={isGray}
+                      targetDim={Math.round(620 * Math.max(1, zoomScale))}
+                    />
+                  </div>
+                </div>
+                <div className="min-w-0">
+                  <div className="compare-label compare-label-after">
+                    بعد — {layoutChip} • وجه {index + 1}
+                  </div>
+                  <div
+                    className="mx-auto"
+                    style={{
+                      width: `min(100%, ${Math.round(baseWidthPx * 0.78 * zoomScale)}px)`,
+                    }}
+                  >
+                    <MiniImposedSheet
+                      item={item}
+                      side={currentSide}
+                      grayscale={isGray}
+                    />
+                  </div>
+                </div>
+              </div>
+            ) : viewMode === 'imposed' && !rangeResult.isValid ? (
               <div className="max-w-xs text-center bg-black/45 border border-rose-400/40 rounded-2xl p-5 text-white">
                 <p className="text-sm font-extrabold text-rose-300">
                   نطاق الصفحات فارغ أو غير صالح
@@ -787,7 +1028,7 @@ export const LiveSheetPreview: React.FC<LiveSheetPreviewProps> = ({
               value={index}
               onChange={(e) => setIndex(Number(e.target.value))}
               className="flex-1 h-1.5 cursor-pointer accent-[var(--accent)]"
-              aria-label="التنقل السريع بين الصفحات"
+              aria-label={tr('التنقل السريع بين الصفحات', 'Quickly navigate pages')}
             />
             <span className="text-[10px] font-bold tnum" style={{ color: 'var(--ink-muted)' }}>
               {totalViews}

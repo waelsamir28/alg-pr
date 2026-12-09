@@ -34,6 +34,7 @@ import {
 } from '../types/print';
 import { buildSheetPlan, parsePageRange } from '../engine/pdfImposition';
 import { DEFAULT_GENERIC_TRAYS } from '../engine/windowsPrinters';
+import type { TooltipLanguage } from '../types/preferences';
 import { calculateItemCost, formatMoney } from '../utils/pricing';
 import { normalizeDigits } from '../utils/security';
 
@@ -45,6 +46,8 @@ interface InlineSettingsPanelProps {
   onUpdate: (patch: Partial<PrintSettings>) => void;
   onPrintSingleItem: (item: QueueItem) => void;
   onAddFiles: () => void;
+  onApplyQuickPreset?: (presetId: string) => void;
+  tooltipLanguage?: TooltipLanguage;
 }
 
 const LayoutThumbSvg: React.FC<{ mode: LayoutMode; active: boolean }> = ({
@@ -166,7 +169,11 @@ export const InlineSettingsPanel: React.FC<InlineSettingsPanelProps> = ({
   onUpdate,
   onPrintSingleItem,
   onAddFiles,
+  onApplyQuickPreset,
+  tooltipLanguage = 'ar',
 }) => {
+  const tr = (ar: string, en: string) =>
+    tooltipLanguage === 'en' ? en : ar;
   const [showAdvanced, setShowAdvanced] = useState(true);
   const [fromPage, setFromPage] = useState('1');
   const [toPage, setToPage] = useState('');
@@ -423,7 +430,7 @@ export const InlineSettingsPanel: React.FC<InlineSettingsPanelProps> = ({
                   : 'portrait',
             })
           }
-          title="إعادة إعدادات هذا الملف للافتراضي"
+          title={tr('إعادة إعدادات هذا الملف للافتراضي', 'Reset this file to default settings')}
           className="h-7 px-2 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] font-bold text-white inline-flex items-center gap-1 shrink-0 cursor-pointer"
         >
           <RotateCcw className="w-3 h-3" />
@@ -438,6 +445,24 @@ export const InlineSettingsPanel: React.FC<InlineSettingsPanelProps> = ({
           <div className="flex items-center gap-1.5 text-[10.5px] font-extrabold" style={{ color: 'var(--ink-secondary)' }}>
             <Sparkles className="w-3 h-3" style={{ color: 'var(--accent)' }} />
             <span>بروفايلات سريعة (ضغطة واحدة):</span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 pb-1">
+            {[
+              { id: 'quick-booklet', label: 'بوكليت فوري' },
+              { id: 'quick-duplex', label: 'وجهين فوري' },
+              { id: 'quick-4up', label: '4 صفحات/ورقة' },
+              { id: 'quick-mono', label: 'أبيض وأسود' },
+            ].map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                disabled={!onApplyQuickPreset}
+                onClick={() => onApplyQuickPreset?.(preset.id)}
+                className="studio-btn-primary h-7 px-1.5 text-[9.5px] font-black cursor-pointer"
+              >
+                {preset.label}
+              </button>
+            ))}
           </div>
           <div className="flex flex-wrap gap-1">
             {[
@@ -537,7 +562,7 @@ export const InlineSettingsPanel: React.FC<InlineSettingsPanelProps> = ({
                     onUpdate({ copies: Math.max(1, (s.copies || 1) - 1) })
                   }
                   className="studio-btn-secondary w-9 h-9 flex items-center justify-center cursor-pointer"
-                  aria-label="تقليل النسخ"
+                  aria-label={tr('تقليل النسخ', 'Decrease copies')}
                 >
                   <Minus className="w-3.5 h-3.5" />
                 </button>
@@ -554,7 +579,7 @@ export const InlineSettingsPanel: React.FC<InlineSettingsPanelProps> = ({
                         : 1,
                     });
                   }}
-                  aria-label="عدد النسخ"
+                  aria-label={tr('عدد النسخ', 'Number of copies')}
                   className="studio-input flex-1 min-w-0 h-9 text-center text-[14px] font-black tnum"
                 />
                 <button
@@ -563,7 +588,7 @@ export const InlineSettingsPanel: React.FC<InlineSettingsPanelProps> = ({
                     onUpdate({ copies: Math.min(999, (s.copies || 1) + 1) })
                   }
                   className="studio-btn-secondary w-9 h-9 flex items-center justify-center cursor-pointer"
-                  aria-label="زيادة النسخ"
+                  aria-label={tr('زيادة النسخ', 'Increase copies')}
                 >
                   <Plus className="w-3.5 h-3.5" />
                 </button>
@@ -1349,7 +1374,7 @@ export const InlineSettingsPanel: React.FC<InlineSettingsPanelProps> = ({
           disabled={!rangeInfo.isValid}
           onClick={() => onPrintSingleItem(item)}
           className="studio-btn-secondary h-8 px-3 text-[11px] font-extrabold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
-          title="طباعة هذا الملف وحده فوراً دون باقي الطابور"
+          title={tr('طباعة هذا الملف وحده فوراً دون باقي الطابور', 'Print this file only, not the whole queue')}
         >
           <Printer className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
           <span>طباعة الملف فقط</span>

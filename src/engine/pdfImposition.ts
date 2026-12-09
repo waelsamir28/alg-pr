@@ -232,7 +232,21 @@ export function buildSheetPlan(
     settings.pageRangeMode,
     settings.customRange
   );
-  const selectedPages = range.pages;
+  // Apply the operator's drag-and-drop page order while keeping any newly
+  // selected/ranged pages that are not part of the saved custom order.
+  const remainingPages = [...range.pages];
+  const selectedPages: number[] = [];
+  if (settings.pageOrder && settings.pageOrder.length > 0) {
+    for (const pageNumber of settings.pageOrder) {
+      const idx = remainingPages.indexOf(pageNumber);
+      if (idx >= 0) {
+        selectedPages.push(pageNumber);
+        remainingPages.splice(idx, 1);
+      }
+    }
+  }
+  selectedPages.push(...remainingPages);
+
   const copies = Math.max(1, Math.min(999, Math.floor(settings.copies || 1)));
   const { width: sheetWidthPt, height: sheetHeightPt, effectiveOrientation } =
     getEffectiveSheetDimensions(

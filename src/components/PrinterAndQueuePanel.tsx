@@ -28,6 +28,7 @@ import type {
   QueueItem,
   WindowsPrinter,
 } from '../types/print';
+import type { TooltipLanguage } from '../types/preferences';
 import { formatTrayLabel, parsePageRange } from '../engine/pdfImposition';
 import {
   calculateItemCost,
@@ -59,8 +60,10 @@ interface PrinterAndQueuePanelProps {
   onMergeImages: () => void;
   onApplySelectedToAll: () => void;
   onClearQueue: () => void;
+  onNewSession?: () => void;
   onJumpToPreview?: (id: string) => void;
   onJumpToSettings?: (id: string) => void;
+  tooltipLanguage?: TooltipLanguage;
 }
 
 const SOURCE_STYLE: Record<
@@ -97,9 +100,13 @@ export const PrinterAndQueuePanel: React.FC<PrinterAndQueuePanelProps> = ({
   onMergeImages,
   onApplySelectedToAll,
   onClearQueue,
+  onNewSession,
   onJumpToPreview,
   onJumpToSettings,
+  tooltipLanguage = 'ar',
 }) => {
+  const tr = (ar: string, en: string) =>
+    tooltipLanguage === 'en' ? en : ar;
   const activePrinter = useMemo(
     () =>
       printers.find((p) => p.name === selectedPrinterName) ??
@@ -142,7 +149,7 @@ export const PrinterAndQueuePanel: React.FC<PrinterAndQueuePanelProps> = ({
           type="button"
           onClick={onRescanPrinters}
           disabled={isScanningPrinters}
-          title="إعادة البحث عن الطابعات المثبتة على الويندوز"
+          title={tr('إعادة البحث عن الطابعات المثبتة على الويندوز', 'Rescan installed Windows printers')}
           className="h-7 px-2.5 rounded-lg bg-white/10 hover:bg-white/20 text-[10.5px] font-bold text-white inline-flex items-center gap-1 shrink-0 transition-colors cursor-pointer disabled:opacity-50"
         >
           <RefreshCw
@@ -191,7 +198,7 @@ export const PrinterAndQueuePanel: React.FC<PrinterAndQueuePanelProps> = ({
             value={activePrinter?.name ?? ''}
             onChange={(e) => onSelectPrinter(e.target.value)}
             disabled={isScanningPrinters || printers.length === 0}
-            aria-label="اختيار طابعة ويندوز"
+            aria-label={tr('اختيار طابعة ويندوز', 'Select Windows printer')}
             className="studio-input w-full h-9 px-2.5 text-[12px] font-bold cursor-pointer"
           >
             {printers.length === 0 ? (
@@ -289,7 +296,7 @@ export const PrinterAndQueuePanel: React.FC<PrinterAndQueuePanelProps> = ({
                   type="button"
                   onClick={onOpenDriverProps}
                   className="studio-btn-secondary h-7 px-2 text-[10.5px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
-                  title="فتح نافذة تفضيلات تعريف الطابعة في ويندوز"
+                  title={tr('فتح نافذة تفضيلات تعريف الطابعة في ويندوز', 'Open Windows driver preferences')}
                 >
                   <Sliders className="w-3 h-3" style={{ color: 'var(--accent)' }} />
                   <span>خصائص التعريف</span>
@@ -298,7 +305,7 @@ export const PrinterAndQueuePanel: React.FC<PrinterAndQueuePanelProps> = ({
                   type="button"
                   onClick={onOpenWindowsQueue}
                   className="studio-btn-secondary h-7 px-2 text-[10.5px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
-                  title="فتح نافذة طابور الطباعة في ويندوز"
+                  title={tr('فتح نافذة طابور الطباعة في ويندوز', 'Open Windows print queue')}
                 >
                   <ExternalLink className="w-3 h-3" style={{ color: 'var(--accent)' }} />
                   <span>طابور الويندوز</span>
@@ -408,7 +415,7 @@ export const PrinterAndQueuePanel: React.FC<PrinterAndQueuePanelProps> = ({
                     type="button"
                     disabled={Boolean(importingLabel)}
                     onClick={onMergeImages}
-                    title="دمج كل الصور في ملف PDF واحد لدعم 2-up و 4-up والبوكليت"
+                    title={tr('دمج كل الصور في ملف PDF واحد لدعم 2-up و 4-up والبوكليت', 'Merge images into one PDF for N-up and booklet')}
                     className="studio-btn-secondary h-6 px-2 text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Combine className="w-3 h-3" style={{ color: 'var(--accent)' }} />
@@ -419,17 +426,28 @@ export const PrinterAndQueuePanel: React.FC<PrinterAndQueuePanelProps> = ({
                   <button
                     type="button"
                     onClick={onApplySelectedToAll}
-                    title="تطبيق إعدادات الملف المحدد على جميع الملفات"
+                    title={tr('تطبيق إعدادات الملف المحدد على جميع الملفات', 'Apply selected file settings to all files')}
                     className="studio-btn-secondary h-6 px-2 text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
                   >
                     <CopyCheck className="w-3 h-3" style={{ color: 'var(--accent)' }} />
                     <span>تعميم</span>
                   </button>
                 )}
+                {onNewSession && (
+                  <button
+                    type="button"
+                    onClick={onNewSession}
+                    title={tr('بدء جلسة جديدة مع الاحتفاظ بالتفضيلات', 'Start a new session and keep preferences')}
+                    className="studio-btn-secondary h-6 px-2 text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <FilePlus2 className="w-3 h-3" />
+                    <span>جلسة جديدة</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={onClearQueue}
-                  title="تفريغ الطابور بالكامل"
+                  title={tr('تفريغ الطابور بالكامل', 'Clear the entire queue')}
                   className="studio-btn-danger h-6 px-2 text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
                 >
                   <Trash2 className="w-3 h-3" />
@@ -475,7 +493,11 @@ export const PrinterAndQueuePanel: React.FC<PrinterAndQueuePanelProps> = ({
               </button>
             </div>
           ) : (
-            <div className="space-y-2">
+            <div
+              className="space-y-2"
+              role="listbox"
+              aria-label="طابور الملفات — استخدم الأسهم للتنقل"
+            >
               {queue.map((item, idx) => {
                 const isSelected = item.id === selectedItemId;
                 const s = item.settings;
@@ -500,7 +522,39 @@ export const PrinterAndQueuePanel: React.FC<PrinterAndQueuePanelProps> = ({
                 return (
                   <article
                     key={item.id}
+                    data-queue-index={idx}
+                    role="option"
+                    aria-selected={isSelected}
+                    tabIndex={0}
                     onClick={() => onSelectItem(item.id)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        onSelectItem(item.id);
+                      }
+                      if (
+                        event.key === 'ArrowDown' ||
+                        event.key === 'ArrowUp' ||
+                        event.key === 'Home' ||
+                        event.key === 'End'
+                      ) {
+                        event.preventDefault();
+                        const targetIndex =
+                          event.key === 'Home'
+                            ? 0
+                            : event.key === 'End'
+                              ? queue.length - 1
+                              : event.key === 'ArrowDown'
+                                ? Math.min(queue.length - 1, idx + 1)
+                                : Math.max(0, idx - 1);
+                        const target = document.querySelector<HTMLElement>(
+                          `[data-queue-index="${targetIndex}"]`
+                        );
+                        target?.focus();
+                        const targetItem = queue[targetIndex];
+                        if (targetItem) onSelectItem(targetItem.id);
+                      }
+                    }}
                     className={`relative p-2.5 cursor-pointer studio-card overflow-hidden ${
                       isSelected ? 'studio-card-active' : 'studio-card-hover'
                     }`}
@@ -657,7 +711,7 @@ export const PrinterAndQueuePanel: React.FC<PrinterAndQueuePanelProps> = ({
                               }
                               className="w-5 h-5 rounded flex items-center justify-center cursor-pointer disabled:opacity-35 hover:bg-white/10"
                               style={{ color: 'var(--ink-primary)' }}
-                              aria-label="إنقاص النسخ"
+                              aria-label={tr('إنقاص النسخ', 'Decrease copies')}
                             >
                               <Minus className="w-2.5 h-2.5" />
                             </button>
@@ -677,7 +731,7 @@ export const PrinterAndQueuePanel: React.FC<PrinterAndQueuePanelProps> = ({
                               }
                               className="w-5 h-5 rounded flex items-center justify-center cursor-pointer hover:bg-white/10"
                               style={{ color: 'var(--ink-primary)' }}
-                              aria-label="زيادة النسخ"
+                              aria-label={tr('زيادة النسخ', 'Increase copies')}
                             >
                               <Plus className="w-2.5 h-2.5" />
                             </button>
@@ -706,18 +760,18 @@ export const PrinterAndQueuePanel: React.FC<PrinterAndQueuePanelProps> = ({
                             <button
                               type="button"
                               onClick={() => onDuplicateItem(item.id)}
-                              title="تكرار الملف في الطابور بإعدادات منفصلة"
+                              title={tr('تكرار الملف في الطابور بإعدادات منفصلة', 'Duplicate file with independent settings')}
                               className="studio-btn-secondary w-6 h-6 flex items-center justify-center cursor-pointer"
-                              aria-label={`تكرار ${item.name}`}
+                              aria-label={`${tr('تكرار', 'Duplicate')} ${item.name}`}
                             >
                               <Copy className="w-3 h-3" />
                             </button>
                             <button
                               type="button"
                               onClick={() => onRemoveItem(item.id)}
-                              title="حذف الملف من الطابور"
+                              title={tr('حذف الملف من الطابور', 'Remove file from queue')}
                               className="studio-btn-danger w-6 h-6 flex items-center justify-center cursor-pointer"
-                              aria-label={`حذف ${item.name}`}
+                              aria-label={`${tr('حذف', 'Delete')} ${item.name}`}
                             >
                               <Trash2 className="w-3 h-3" />
                             </button>

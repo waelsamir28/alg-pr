@@ -1,6 +1,6 @@
 import React from 'react';
 import { Download, Image as ImageIcon, Monitor, Sparkles, X } from 'lucide-react';
-import { BrandMark, algBannerSrc, algLogoSrc } from './BrandMark';
+import { algBannerSrc, algIconSrc } from './BrandMark';
 
 interface BrandShowcaseModalProps {
   onClose: () => void;
@@ -41,10 +41,10 @@ export const BrandShowcaseModal: React.FC<BrandShowcaseModalProps> = ({
             </div>
             <div>
               <h2 className="text-[14.5px] font-extrabold">
-                معرض الهوية البصرية — اللوجو والبانر الرئيسي
+                معرض الهوية البصرية — البانر والأيقونة
               </h2>
               <p className="text-[11px] studio-panel-sub">
-                تصميم حصري عالي الدقة لبرنامج ALG | PRINT Desktop (وأيقونة ملف التثبيت EXE)
+                بانر البرنامج وأيقونة ملف التثبيت EXE بتصميم موحّد
               </p>
             </div>
           </div>
@@ -81,19 +81,12 @@ export const BrandShowcaseModal: React.FC<BrandShowcaseModalProps> = ({
               </button>
             </div>
 
-            {/* Live Composed Banner Card */}
-            <div className="relative rounded-2xl overflow-hidden border border-white/20 shadow-2xl min-h-[168px] sm:min-h-[196px] flex items-center">
+            {/* Supplied banner artwork, shown without any overlaid logo/title. */}
+            <div className="relative rounded-2xl overflow-hidden border border-white/20 shadow-2xl bg-[#021135]">
               <img
                 src={algBannerSrc}
-                alt="ALG PRINT Banner Artwork"
-                className="absolute inset-0 w-full h-full object-cover object-left"
-              />
-              <div
-                className="absolute inset-0"
-                style={{
-                  background:
-                    'linear-gradient(90deg, rgba(6,12,26,0.22) 0%, rgba(8,18,38,0.68) 54%, rgba(5,10,22,0.92) 100%)',
-                }}
+                alt="ALG PRINT — محطة الطباعة المباشرة"
+                className="block w-full h-auto"
               />
               <div
                 className="absolute top-0 inset-x-0 h-[3px]"
@@ -102,26 +95,13 @@ export const BrandShowcaseModal: React.FC<BrandShowcaseModalProps> = ({
                     'linear-gradient(90deg, #38bdf8 0%, #c084fc 50%, #f5c542 100%)',
                 }}
               />
-              <div className="relative z-10 w-full px-6 sm:px-9 py-6 flex flex-col sm:flex-row items-center sm:items-center gap-5">
-                <BrandMark size="xl" className="w-24 h-24 sm:w-28 sm:h-28 rounded-[24px]" />
-                <div className="text-center sm:text-right">
-                  <div
-                    dir="ltr"
-                    className="inline-flex items-center gap-3 text-3xl sm:text-5xl font-black tracking-tight text-white"
-                  >
-                    <span>ALG</span>
-                    <span className="inline-block w-[3.5px] h-8 sm:h-10 rounded-full bg-[#f5c542]" />
-                    <span className="text-[#f5c542]">PRINT</span>
-                  </div>
-                  <p className="mt-1.5 text-sm sm:text-base font-bold text-slate-100">
-                    محطة الطباعة المباشرة والتجميع السريع لويندوز — Desktop Pro
-                  </p>
-                  <p className="mt-1 text-[11.5px] text-sky-200/90 font-semibold">
-                    PDF • Word • Excel • PowerPoint • Booklet • Direct Fast Print
-                  </p>
-                </div>
-              </div>
             </div>
+            <p
+              className="text-center text-[12px] font-bold"
+              style={{ color: 'var(--ink-secondary)' }}
+            >
+              محطة الطباعة المباشرة
+            </p>
 
             {/* Raw Panoramic Artwork Strip */}
             <div className="studio-card p-2">
@@ -129,12 +109,12 @@ export const BrandShowcaseModal: React.FC<BrandShowcaseModalProps> = ({
                 className="text-[10.5px] font-bold mb-1.5 px-1"
                 style={{ color: 'var(--ink-muted)' }}
               >
-                الخلفية البانورامية الأصلية (تتناسق ألوانها تلقائياً مع الـ 5 ثيمات):
+                الخلفية البانورامية الجديدة (نصف الارتفاع السابق):
               </div>
               <img
                 src={algBannerSrc}
                 alt="خلفية البانر"
-                className="w-full h-24 sm:h-32 object-cover rounded-xl border border-white/10"
+                className="w-full h-auto rounded-xl border border-white/10"
               />
             </div>
           </section>
@@ -148,16 +128,16 @@ export const BrandShowcaseModal: React.FC<BrandShowcaseModalProps> = ({
                   className="text-[14px] font-extrabold"
                   style={{ color: 'var(--ink-primary)' }}
                 >
-                  2. تصميم اللوجو وأيقونة برنامج الويندوز (EXE Icon)
+                  2. أيقونة المثبت وبرنامج الويندوز (EXE Icon)
                 </h3>
               </div>
               <button
                 type="button"
-                onClick={() => downloadAsset(algLogoSrc, 'ALG_PRINT_Logo.png')}
+                onClick={() => downloadAsset(algIconSrc, 'ALG_PRINT_Icon.png')}
                 className="studio-btn-primary h-8 px-3.5 text-[11.5px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
-                <span>تحميل اللوجو PNG</span>
+                <span>تحميل أيقونة المثبت PNG</span>
               </button>
             </div>
 
@@ -166,9 +146,9 @@ export const BrandShowcaseModal: React.FC<BrandShowcaseModalProps> = ({
               <div className="rounded-2xl p-5 flex flex-col items-center justify-center gap-3 bg-[#060d1b] border border-white/15">
                 <div className="w-36 h-36 rounded-[30px] overflow-hidden border border-[#f5c542]/45 shadow-[0_14px_40px_rgba(0,0,0,0.65)]">
                   <img
-                    src={algLogoSrc}
-                    alt="ALG PRINT Logo Close-up"
-                    className="w-full h-full object-cover scale-[1.14]"
+                    src={algIconSrc}
+                    alt="ALG PRINT Installer Icon"
+                    className="w-full h-full object-contain p-1"
                   />
                 </div>
                 <span className="text-[11px] font-bold text-slate-300">
@@ -180,9 +160,9 @@ export const BrandShowcaseModal: React.FC<BrandShowcaseModalProps> = ({
               <div className="rounded-2xl p-5 flex flex-col items-center justify-center gap-3 bg-[#f1f5f9] border border-slate-300">
                 <div className="w-36 h-36 rounded-[30px] overflow-hidden border border-slate-300 shadow-[0_14px_34px_rgba(15,23,42,0.22)]">
                   <img
-                    src={algLogoSrc}
+                    src={algIconSrc}
                     alt="ALG PRINT Logo Light"
-                    className="w-full h-full object-cover scale-[1.14]"
+                    className="w-full h-full object-contain p-1"
                   />
                 </div>
                 <span className="text-[11px] font-bold text-slate-700">
@@ -201,9 +181,9 @@ export const BrandShowcaseModal: React.FC<BrandShowcaseModalProps> = ({
                 <div className="flex flex-col items-center gap-1.5 px-4 py-3 rounded-xl bg-white/10 border border-white/20 backdrop-blur-md">
                   <div className="w-16 h-16 rounded-2xl overflow-hidden shadow-xl border border-white/30">
                     <img
-                      src={algLogoSrc}
+                      src={algIconSrc}
                       alt="Windows Desktop Shortcut"
-                      className="w-full h-full object-cover scale-[1.14]"
+                      className="w-full h-full object-contain p-1"
                     />
                   </div>
                   <span
@@ -216,9 +196,9 @@ export const BrandShowcaseModal: React.FC<BrandShowcaseModalProps> = ({
                 <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-black/45 border border-white/15">
                   <div className="w-6 h-6 rounded-md overflow-hidden">
                     <img
-                      src={algLogoSrc}
+                      src={algIconSrc}
                       alt=""
-                      className="w-full h-full object-cover scale-[1.14]"
+                      className="w-full h-full object-contain p-1"
                     />
                   </div>
                   <span className="text-[10px] font-bold text-slate-200">

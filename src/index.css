@@ -932,3 +932,292 @@
 .pb-safe {
   padding-bottom: max(env(safe-area-inset-bottom, 0px), 6px);
 }
+
+/* ============================================================================
+   COMPACT BANNER TOOLBAR — icon actions + used printer below the artwork
+   ============================================================================ */
+
+.studio-toolbar {
+  background: var(--panel-header-bg);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.studio-banner-art {
+  aspect-ratio: 1366 / 157;
+  max-height: 240px;
+}
+
+.studio-banner-art > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+
+.studio-toolbar-chip {
+  min-height: 30px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  color: #e7eef8;
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.studio-icon-btn {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--btn-sec-border);
+  border-radius: 10px;
+  background: var(--btn-sec-bg);
+  color: var(--btn-sec-fg);
+  cursor: pointer;
+  transition:
+    background 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease,
+    transform 180ms var(--anim-curve),
+    box-shadow 180ms ease;
+}
+
+.studio-icon-btn:hover:not(:disabled) {
+  background: var(--btn-sec-hover);
+  border-color: var(--accent-border);
+  color: #ffffff;
+  transform: translateY(-1px);
+  box-shadow: var(--accent-glow);
+}
+
+.studio-icon-btn:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.studio-icon-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.studio-icon-btn:focus-visible,
+.print-cta:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.studio-icon-tooltip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  z-index: 70;
+  width: max-content;
+  max-width: min(260px, 80vw);
+  padding: 5px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 8px;
+  background: rgba(4, 10, 20, 0.94);
+  color: #f8fafc;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38);
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.5;
+  text-align: center;
+  white-space: normal;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, 4px);
+  transition: opacity 140ms ease, transform 140ms ease;
+}
+
+.studio-icon-btn:hover .studio-icon-tooltip,
+.studio-icon-btn:focus-visible .studio-icon-tooltip {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.studio-icon-badge {
+  position: absolute;
+  top: -5px;
+  inset-inline-end: -5px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  border-radius: 999px;
+  background: #58421f;
+  color: #fff0cf;
+  font-size: 8.5px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.print-cta-wrap:hover .studio-icon-tooltip,
+.print-cta-wrap:focus-within .studio-icon-tooltip {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.print-cta-count {
+  position: absolute;
+  right: 2px;
+  bottom: 1px;
+  z-index: 2;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  border-radius: 999px;
+  background: rgba(6, 10, 20, 0.78);
+  color: #ffffff;
+  font-size: 8px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+/* Animated primary print CTA — shifting pastel colors + travelling glow. */
+.print-cta {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.48);
+  background-color: transparent;
+  background-image: linear-gradient(
+    115deg,
+    #0ea5e9,
+    #6366f1,
+    #a855f7,
+    #ec4899,
+    #f59e0b,
+    #0ea5e9
+  );
+  background-size: 320% 100%;
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.42);
+  box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.35);
+  animation:
+    printCtaColors 7s ease infinite,
+    printCtaGlow 2.1s ease-in-out infinite;
+  transition:
+    transform 180ms var(--anim-curve),
+    filter 180ms ease,
+    opacity 180ms ease;
+}
+
+.print-cta::after {
+  content: '';
+  position: absolute;
+  inset: -30% auto -30% -60%;
+  width: 42%;
+  z-index: 0;
+  background: linear-gradient(
+    105deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.62) 50%,
+    transparent 100%
+  );
+  transform: skewX(-20deg);
+  animation: printCtaShine 2.7s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.print-cta > * {
+  position: relative;
+  z-index: 1;
+}
+
+.print-cta:hover:not(:disabled) {
+  transform: translateY(-1px) scale(1.02);
+  filter: brightness(1.1) saturate(1.12);
+}
+
+.print-cta:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.print-cta:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+  animation: none;
+  box-shadow: none;
+  filter: saturate(0.55);
+}
+
+.print-cta:disabled::after {
+  animation: none;
+  opacity: 0;
+}
+
+@keyframes printCtaColors {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes printCtaGlow {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 0 rgba(56, 189, 248, 0.34),
+      0 0 12px rgba(99, 102, 241, 0.34);
+  }
+  50% {
+    box-shadow:
+      0 0 0 5px rgba(168, 85, 247, 0),
+      0 0 26px rgba(168, 85, 247, 0.72);
+  }
+}
+
+@keyframes printCtaShine {
+  0%,
+  35% {
+    transform: translateX(0) skewX(-20deg);
+    opacity: 0;
+  }
+  48% {
+    opacity: 0.9;
+  }
+  72%,
+  100% {
+    transform: translateX(430%) skewX(-20deg);
+    opacity: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .studio-icon-tooltip {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .print-cta,
+  .print-cta::after,
+  .studio-icon-btn {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+  }
+}

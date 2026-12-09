@@ -1204,14 +1204,18 @@ export function App() {
         hasSumatra={hasSumatra}
         isScanningPrinters={isScanningPrinters}
         onAddFiles={() => fileInputRef.current?.click()}
+        onRescanPrinters={() => void scanPrinters(false)}
         onOpenBrandShowcase={() => setShowBrandShowcase(true)}
         onOpenAdmin={() => setShowAdminModal(true)}
+        onPrintNow={() => void executePrintBatch(queue)}
+        canPrint={queue.length > 0 && !importingLabel}
+        queueCount={queue.length}
         importing={Boolean(importingLabel)}
       />
 
       {/* Toast Notification */}
       {toast && (
-        <div className="fixed top-[104px] left-1/2 -translate-x-1/2 z-50 w-[calc(100%-24px)] max-w-md animate-studio-in pointer-events-auto">
+        <div className="fixed top-[120px] sm:top-[180px] lg:top-[230px] left-1/2 -translate-x-1/2 z-50 w-[calc(100%-24px)] max-w-md animate-studio-in pointer-events-auto">
           <div
             className={`rounded-xl px-3.5 py-2.5 shadow-2xl backdrop-blur-md flex items-center justify-between gap-2 text-[12px] font-bold ${
               toast.kind === 'error'
@@ -1550,7 +1554,7 @@ export function App() {
                 disabled={queue.length === 0 || Boolean(importingLabel)}
                 onClick={() => void executePrintBatch(queue)}
                 title="معالجة وطباعة كل الطابور الآن (Ctrl+P)"
-                className="col-span-7 sm:w-auto studio-btn-primary h-10 sm:h-11 px-4 sm:px-6 text-[12.5px] sm:text-[13.5px] font-black inline-flex items-center justify-center gap-2 cursor-pointer"
+                className="print-cta col-span-7 sm:w-auto h-10 sm:h-11 px-4 sm:px-6 text-[12.5px] sm:text-[13.5px] font-black inline-flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Printer className="w-4 h-4 shrink-0" />
                 <span className="truncate">

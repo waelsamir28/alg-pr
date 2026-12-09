@@ -49,6 +49,10 @@ nsis:
   installerIcon: build/icon.ico
   uninstallerIcon: build/icon.ico
   installerHeaderIcon: build/icon.ico
+  installerHeader: build/installerHeader.bmp
+  installerSidebar: build/installerSidebar.bmp
+  uninstallerSidebar: build/uninstallerSidebar.bmp
+  include: build/installer.nsh
   # ar_EG uses LCID 3073, but NSIS's Arabic language file is LCID 1025 (ar_SA).
   # The mismatch creates a phantom language table that triggers NSIS warning 6040,
   # which electron-builder treats as an error (-WX). Keep ar_SA to match Arabic.nlf.

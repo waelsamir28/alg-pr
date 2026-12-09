@@ -46,9 +46,9 @@
   outline-offset: 3px;
 }
 
-.workspace-expanded > header .studio-banner-inner { padding-block: 8px; }
-.workspace-expanded > header .studio-banner-detail { display: none; }
-.workspace-expanded > header .studio-banner-logo { width: 46px; height: 46px; border-radius: 10px; }
+.workspace-expanded > header .studio-banner-art { height: 74px; aspect-ratio: auto; }
+.workspace-expanded > header .studio-banner-art img { height: 100%; object-fit: cover; object-position: center; }
+.workspace-expanded > header .studio-toolbar > div { padding-block: 4px; }
 
 .entry-screen {
   --entry-ink: #f4f1e8;
